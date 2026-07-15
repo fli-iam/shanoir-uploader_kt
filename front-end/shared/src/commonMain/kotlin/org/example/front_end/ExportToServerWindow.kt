@@ -1,5 +1,6 @@
 package org.example.front_end
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,19 +11,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -42,8 +47,6 @@ fun ExportToServerWindow(viewModel: ViewModelShUp, onNavBarSwitch: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth(),
         ) {
-
-            var selectedLines by remember { mutableStateOf("") }
 
             /**
              * NAV BAR
@@ -95,7 +98,6 @@ fun ExportToServerWindow(viewModel: ViewModelShUp, onNavBarSwitch: () -> Unit) {
             /**
              * WINDOW CONTENT
              */
-            var columnScrollState = rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -108,22 +110,22 @@ fun ExportToServerWindow(viewModel: ViewModelShUp, onNavBarSwitch: () -> Unit) {
                 //var lineSelected by remember {mutableStateOf(mutableListOf())}
 
                 /**
-                 * Imported Data Tab
+                 * Imported Data Table
                  */
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f,false),
                 ){
-                    val testData = viewModel.testData
-                    TableScreen(tableData = testData,
-                        onSelected = { data : List<String> ->
-                            viewModel.addLine(data)
-                            println("Nb Lignes selectionnées : ${viewModel.selectedLines.size}")
+                    TableScreen(
+                        viewModel = viewModel,
+                        onSelected = { data: List<String> ->
+                            viewModel.exportTable.addLineToSelected(data)
+                            println("Added - Nb Lignes selectionnées : ${viewModel.exportTable.selectedLines.size} ; all selected lines : ${viewModel.exportTable.selectedLines}")
                         },
-                        onUnselected = { data ->
-                            viewModel.removeLine(data)
-                            println(viewModel.getNbSelectedLines())
+                        onUnselected = { data: List<String> ->
+                            viewModel.exportTable.removeLineAsSelected(data)
+                            println("Removed - Nb Lignes selectionnées : ${viewModel.exportTable.selectedLines.size} ; all selected lines : ${viewModel.exportTable.selectedLines}")
                         }
                     )
                 }
@@ -136,20 +138,222 @@ fun ExportToServerWindow(viewModel: ViewModelShUp, onNavBarSwitch: () -> Unit) {
 // Posted by nglauber
 // Retrieved 2026-06-05, License - CC BY-SA 4.0
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TableScreen(viewModel: ViewModelShUp, onSelected: (List<String>) -> Unit, onUnselected: (List<String>) -> Unit) {
+    val filters = remember { mutableStateListOf("", "", "", "", "", "") }
+    var showFilters by remember { mutableStateOf(false) }
+
+    val columnWeights = listOf(.12f, .23f, .16f, .16f, .14f, .13f)
+    val iconColumnWeight = .06f
+
+    LaunchedEffect(viewModel.exportTable) {
+        viewModel.exportTable.getImportsFromWorkFolder()
+    }
+
+    // Filtered data based on the filters
+    val visibleData = viewModel.exportTable.testData.filter { lineData ->
+        lineData.indices.all { index ->
+            val query = filters.getOrNull(index).orEmpty().trim()
+            query.isEmpty() || lineData[index].contains(query, ignoreCase = true)
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Filtres : ", modifier = Modifier.padding(end = 8.dp))
+                Button(
+                    onClick = { showFilters = !showFilters },
+                    modifier = Modifier.padding(end = 8.dp)
+                ) {
+                    Text(if (showFilters) "Masquer les filtres" else "Afficher les filtres")
+                }
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            item {
+                // Header Row
+                val isAllSelected = viewModel.exportTable.selectedLines.size == visibleData.size && visibleData.isNotEmpty()
+                val iconCheckbox = if (isAllSelected) check_box else check_box_outline_blank
+
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Color(0x89, 0x76, 0xBC))
+                        .border(1.dp, Color.Black)
+                ) {
+                    TableCellIcon(iconCheckbox, "Sélectionner", iconColumnWeight, {
+                        if (isAllSelected) {
+                            visibleData.forEach { line ->
+                                viewModel.exportTable.removeLineAsSelected(line)
+                                onUnselected(line)
+                            }
+                        } else {
+                            visibleData.forEach { line ->
+                                if (!viewModel.exportTable.selectedLines.contains(line)) {
+                                    viewModel.exportTable.addLineToSelected(line)
+                                    onSelected(line)
+                                }
+                            }
+                        }
+                    })
+                    TableHeaderCell("ID", columnWeights[0])
+                    TableHeaderCell("Nom du patient", columnWeights[1])
+                    TableHeaderCell("IPP", columnWeights[2])
+                    TableHeaderCell("Date de l'étude", columnWeights[3])
+                    TableHeaderCell("IRM", columnWeights[4])
+                    TableHeaderCell("État", columnWeights[5])
+                    TableCellIcon(close, "Supprimer", iconColumnWeight, {})
+                }
+            }
+
+            if (showFilters) {
+                item {
+                    // Filter Row
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xE0, 0xE0, 0xE0))
+                            .border(1.dp, Color.Black)
+                    ) {
+                        TableCellEmpty("     ",  iconColumnWeight)
+                        TableFilterCell(filters[0], columnWeights[0]) { filters[0] = it }
+                        TableFilterCell(filters[1], columnWeights[1]) { filters[1] = it }
+                        TableFilterCell(filters[2], columnWeights[2]) { filters[2] = it }
+                        TableFilterCell(filters[3], columnWeights[3]) { filters[3] = it }
+                        TableFilterCell(filters[4], columnWeights[4]) { filters[4] = it }
+                        TableFilterCell(filters[5], columnWeights[5]) { filters[5] = it }
+                        TableCellEmpty("     ", iconColumnWeight)
+                    }
+                }
+            } else {
+                filters.fill("") // Reset filters when hiding
+            }
+
+            itemsIndexed(
+                items = visibleData,
+                key = { index, _ -> index }
+            ) { _, lineData ->
+                val isSelected = viewModel.exportTable.selectedLines.contains(lineData)
+                val iconCheckbox = if (isSelected) check_box else check_box_outline_blank
+                val backgroundColor = if (isSelected) Color(0xEA, 0xDD, 0xFF) else Color.White
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(backgroundColor)
+                ) {
+                    TableCellIcon(
+                        iconCheckbox,
+                        if (isSelected) "Désélectionner" else "Sélectionner",
+                        iconColumnWeight,
+                        onIconClick = {
+                            if (isSelected) onUnselected(lineData) else onSelected(lineData)
+                        }
+                    )
+                    TableCell(lineData.getOrNull(0).orEmpty(), columnWeights[0])
+                    TableCell(lineData.getOrNull(1).orEmpty(), columnWeights[1])
+                    TableCell(lineData.getOrNull(2).orEmpty(), columnWeights[2])
+                    TableCell(lineData.getOrNull(3).orEmpty(), columnWeights[3])
+                    TableCell(lineData.getOrNull(4).orEmpty(), columnWeights[4])
+                    TableCellState(lineData.getOrNull(5).orEmpty(), columnWeights[5])
+                    TableCellIcon(
+                        close,
+                        "Supprimer la ligne",
+                        iconColumnWeight,
+                        onIconClick = {
+                            viewModel.exportTable.deleteLine(lineData)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RowScope.TableHeaderCell(
+    title: String,
+    weight: Float,
+) {
+    Column(
+        modifier = Modifier
+            .weight(weight)
+            .border(1.dp, Color.Black)
+            .padding(8.dp)
+    ) {
+        Text(
+            text = title,
+            modifier = Modifier
+                .fillMaxWidth(),
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+fun RowScope.TableFilterCell(
+    value: String,
+    weight: Float,
+    onValueChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text("Filtrer") },
+        singleLine = true,
+        modifier = Modifier
+            .weight(weight)
+            .border(1.dp, Color.Black)
+            .height(56.dp)
+    )
+}
+
 @Composable
 fun RowScope.TableCell(
     text: String,
     weight: Float,
-    align: TextAlign = TextAlign.Start
-) {
-    Text(
-        text = text,
-        modifier = Modifier
-            .border(1.dp, Color.Black)
-            .weight(weight)
-            .padding(8.dp),
-        textAlign = align
-    )
+    align: TextAlign = TextAlign.Start,
+    clickable: Boolean = false,
+    filter: () -> Unit = {}
+)
+{
+    if (clickable){
+        Text(
+            text = text,
+            modifier = Modifier
+                .border(1.dp, Color.Black)
+                .weight(weight)
+                .clickable(
+                    true,
+                    onClick = filter
+                )
+                .padding(8.dp),
+            textAlign = align
+        )
+    } else {
+        Text(
+            text = text,
+            modifier = Modifier
+                .border(1.dp, Color.Black)
+                .weight(weight)
+                .padding(8.dp),
+            textAlign = align
+        )
+    }
 }
 
 @Composable
@@ -158,7 +362,8 @@ fun RowScope.TableCellIcon(
     contentDescription: String = "",
     weight: Float,
     onIconClick: () -> Unit
-) {
+)
+{
        Icon(
            imageVector = icon,
            contentDescription = contentDescription,
@@ -173,10 +378,27 @@ fun RowScope.TableCellIcon(
 }
 
 @Composable
+fun RowScope.TableCellEmpty(
+    text: String,
+    weight: Float,
+)
+{
+    Text(
+        text = text,
+        modifier = Modifier
+            .border(1.dp, Color.Black)
+            .weight(weight)
+            .height(56.dp)
+            .padding(8.dp)
+    )
+}
+
+@Composable
 fun RowScope.TableCellState(
     state: String,
     weight: Float,
-) {
+)
+{
     var backgroundColor = Color.White
 
     when(state) {
@@ -195,62 +417,4 @@ fun RowScope.TableCellState(
             .background(backgroundColor)
             .padding(8.dp),
     )
-}
-
-@Composable
-fun TableScreen(tableData: List<List<String>> = mutableListOf(), onSelected: (List<String>) -> Unit, onUnselected: (List<String>) -> Unit) {
-    // Each cell of a column must have the same weight.
-    val iconColumnWeight = .025f // 5%
-    val baseColumnWeight = .1f // 70%
-    // The LazyColumn will be our table. Notice the use of the weights below
-    LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
-        ) {
-
-        // Here is the header
-        item {
-            Row(Modifier.background(Color(0x89,0x76,0xBC)).border(1.dp, Color.Black)) {
-                Box(modifier = Modifier.width(72.dp).border(1.dp,Color.Black))
-                TableCell(text = "ID", weight = baseColumnWeight, align = TextAlign.Center)
-                TableCell(text = "Nom du Patient", weight = baseColumnWeight, align = TextAlign.Center)
-                TableCell(text = "IPP", weight = baseColumnWeight, align = TextAlign.Center)
-                TableCell(text = "Date de l'étude", weight = baseColumnWeight, align = TextAlign.Center)
-                TableCell(text = "IRM", weight = baseColumnWeight, align = TextAlign.Center)
-                TableCell(text = "Etat", weight = baseColumnWeight, align = TextAlign.Center)
-                TableCellIcon(close,"",iconColumnWeight,{})
-            }
-        }
-        // Here are all the lines of your table.
-        items(tableData) { lineData ->
-            var iconCheckbox by remember { mutableStateOf(check_box_outline_blank) }
-            var backroundColor by remember{ mutableStateOf(Color.White) }
-            var isRowSelected by remember { mutableStateOf(false) }
-
-            if (isRowSelected) {
-                iconCheckbox = check_box
-                backroundColor = Color(0xEA,0xDD,0xFF)
-                onSelected(lineData)
-            } else {
-                iconCheckbox = check_box_outline_blank
-                backroundColor = Color.White
-                onUnselected(lineData)
-            }
-
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(backroundColor)
-            ) {
-                TableCellIcon(iconCheckbox, weight = iconColumnWeight, onIconClick = {isRowSelected = !isRowSelected}) // Checkbox
-                TableCell(lineData[0], weight = baseColumnWeight) // ID
-                TableCell(lineData[1], weight = baseColumnWeight) // Name
-                TableCell(lineData[2], weight = baseColumnWeight) // IPP
-                TableCell(lineData[3], weight = baseColumnWeight) // Study Date
-                TableCell(lineData[4], weight = baseColumnWeight) // IRM
-                TableCellState(lineData[5], weight = baseColumnWeight) // State
-                TableCellIcon(close, weight = iconColumnWeight, onIconClick = {}) // Delete line
-            }
-        }
-    }
 }

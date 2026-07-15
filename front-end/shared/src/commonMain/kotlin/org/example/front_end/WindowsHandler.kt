@@ -1,23 +1,32 @@
 package org.example.front_end
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.window.core.layout.WindowSizeClass
+import front_end.shared.generated.resources.Res
 import org.example.front_end.common_elements.bars.BottomInfoBar
 import org.example.front_end.common_elements.bars.MenuBar
+import org.example.front_end.common_elements.utils.LoggerShUP
+import org.example.front_end.common_elements.utils.LoginHandler
 import org.example.front_end.viewmodel.ViewModelShUp
+import java.io.File
+import kotlin.math.log
 
 @Composable
 fun WindowsHandler() {
     var currentScreen by remember { mutableStateOf(Windows.LOGIN)}
-    val viewModel = ViewModelShUp()
+    val viewModel = ViewModelShUp.getInstance()
 
     Column {
         if (currentScreen == Windows.LOGIN) {
             LoginWindow(
+                viewModel = viewModel,
                 onLoginSuccess = {
                     currentScreen = Windows.IMPORT
                 }
@@ -26,6 +35,7 @@ fun WindowsHandler() {
             MenuBar(viewModel)
             when (currentScreen) {
                 Windows.IMPORT -> LocalDataImportWindow(
+                    viewModel = viewModel,
                     onNavBarSwitch = {
                         currentScreen = Windows.EXPORT
                     }
@@ -44,14 +54,13 @@ fun WindowsHandler() {
             BottomInfoBar(
                 currentScreen = currentScreen,
                 viewModel = viewModel,
+                logger = viewModel.logger,
                 onScreenChange = {
                     currentScreen = Windows.EXPORT
                 }
             )
         }
     }
-
-
 }
 
 /**
